@@ -356,22 +356,21 @@ async function loadBookings(){
   SELECTED.clear();
   const list=$("#bookingsList"); list.innerHTML='<div class="loading">Carico…</div>';
   const recent = FILTER.when==="recent";
-  let q = sb.from("bookings")
-    .select("id,customer_name,customer_phone,booking_date,booking_time,party_size,status,notes,created_at,booking_types(label,key),services(name,duration_min,price_cents)");
-  if(recent){
-    // dalla più recente alla meno recente (in base a quando è arrivata la prenotazione)
-    q = q.order("created_at",{ascending:false}).limit(200);
-  }else{
-    q = q.order("booking_date",{ascending:true}).order("booking_time",{ascending:true,nullsFirst:true});
-  }
-
-  if(ADMIN_CLIENT) q=q.eq("client_id", ADMIN_CLIENT.id);
-  if(FILTER.when==="today")    q=q.eq("booking_date",isoToday(0));
-  else if(FILTER.when==="tomorrow") q=q.eq("booking_date",isoToday(1));
-  else if(FILTER.when==="date" && FILTER.date) q=q.eq("booking_date",FILTER.date);
-  if(FILTER.status) q=q.eq("status",FILTER.status);
-
-  const { data, error } = await q;
+  const baseSel="id,customer_name,customer_phone,booking_date,booking_time,party_size,status,notes,created_at,booking_types(label,key),services(name,duration_min,price_cents)";
+  const buildQ=(sel)=>{
+    let q = sb.from("bookings").select(sel);
+    if(recent) q = q.order("created_at",{ascending:false}).limit(200);
+    else q = q.order("booking_date",{ascending:true}).order("booking_time",{ascending:true,nullsFirst:true});
+    if(ADMIN_CLIENT) q=q.eq("client_id", ADMIN_CLIENT.id);
+    if(FILTER.when==="today")    q=q.eq("booking_date",isoToday(0));
+    else if(FILTER.when==="tomorrow") q=q.eq("booking_date",isoToday(1));
+    else if(FILTER.when==="date" && FILTER.date) q=q.eq("booking_date",FILTER.date);
+    if(FILTER.status) q=q.eq("status",FILTER.status);
+    return q;
+  };
+  // seen_at/source sono opzionali: se la migrazione non è ancora stata eseguita, ricarico senza
+  let { data, error } = await buildQ(baseSel+",seen_at,source");
+  if(error){ ({ data, error } = await buildQ(baseSel)); }
   if(error){ list.innerHTML=`<div class="empty">Errore nel caricamento.</div>`; return; }
   LAST_BOOKINGS = data;
   // filtro TRUNK SHOW: tengo solo le prenotazioni dedicate
@@ -402,15 +401,17 @@ function bookingCard(b, showDate){
   const time = b.booking_time ? b.booking_time.slice(0,5) : '<span class="notime">Orario libero</span>';
   const type = b.booking_types ? b.booking_types.label : "";
   const trunk = isTrunk(b);        // prenotazione del trunk show
+  const isNew = !b.seen_at;         // prenotazione nuova, non ancora "vista" dal titolare
   const svc = b.services || null;   // presente per gli appuntamenti (saloni)
   const acts = [];
+  if(isNew) acts.push(`<button class="act seen" data-seen="${b.id}" title="Segna come vista">OK ✓</button>`);
   if(b.status!=="confermata") acts.push(`<button class="act confirm" data-act="confermata" data-id="${b.id}">Conferma</button>`);
   if(b.status!=="annullata")  acts.push(`<button class="act cancel"  data-act="annullata"  data-id="${b.id}">Annulla</button>`);
   if(b.status==="annullata")  acts.push(`<button class="act reopen"  data-act="in_attesa"  data-id="${b.id}">Riapri</button>`);
   if(waDigits(b.customer_phone)) acts.push(`<a class="act wa" href="${waLink(b.customer_phone)}" target="_blank" rel="noopener" title="WhatsApp">WhatsApp</a>`);
   acts.push(`<button class="act del" data-del="${b.id}" title="Elimina definitivamente">Elimina</button>`);
   return `
-  <div class="bk${trunk?' trunk':''}" data-id="${b.id}">
+  <div class="bk${trunk?' trunk':''}${isNew?' isnew':''}" data-id="${b.id}">
     <div class="bk-top">
       <div style="display:flex; align-items:flex-start; gap:12px">
         <span class="pick" aria-hidden="true"></span>
@@ -421,7 +422,10 @@ function bookingCard(b, showDate){
             : `<div class="bk-name">${esc(b.customer_name)}</div>` }
         </div>
       </div>
-      <span class="status ${b.status}">${STATUS_LABEL[b.status]}</span>
+      <div class="bk-right">
+        ${isNew?`<span class="bk-new"><i class="bk-new-dot"></i>NUOVA</span>`:""}
+        <span class="status ${b.status}">${STATUS_LABEL[b.status]}</span>
+      </div>
     </div>
     <div class="bk-meta">
       ${ showDate ? `<span>📅 <b>${esc(fmtDay(b.booking_date))}</b></span>` : "" }
@@ -451,6 +455,19 @@ $("#bookingsList").addEventListener("click", async e=>{
   if(waC){ setTimeout(loadBookings, 1200); return; }
   const doneBtn = e.target.closest("[data-done]");
   if(doneBtn){ loadBookings(); return; }
+
+  // "OK ✓": segna la prenotazione come vista (toglie pallino e tasto)
+  const seen=e.target.closest("[data-seen]");
+  if(seen){
+    seen.disabled=true;
+    const { error } = await sb.from("bookings").update({seen_at:new Date().toISOString()}).eq("id", seen.dataset.seen);
+    if(error){ toast("Errore, riprova"); seen.disabled=false; return; }
+    const card=seen.closest(".bk");
+    if(card){ card.classList.remove("isnew"); const p=card.querySelector(".bk-new"); if(p) p.remove(); }
+    seen.remove();
+    toast("Segnata come vista");
+    return;
+  }
 
   const del=e.target.closest("[data-del]");
   if(del){

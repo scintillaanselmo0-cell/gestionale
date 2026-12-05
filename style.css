@@ -111,6 +111,13 @@ input,select{font-family:inherit}
 .act.wa{flex:0 0 auto; padding:11px 14px; border-color:var(--line); color:var(--ok)}
 .act.del{flex:0 0 auto; padding:11px 14px; border-color:var(--line); color:var(--muted)}
 .act.del:hover{border-color:var(--stop-line); color:var(--stop)}
+/* prenotazione nuova da vedere */
+.bk.isnew{border-left:4px solid var(--spark)}
+.bk-right{display:flex; align-items:center; gap:8px}
+.bk-new{display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:800; letter-spacing:.3px; color:var(--spark)}
+.bk-new-dot{width:9px; height:9px; border-radius:999px; background:var(--spark); box-shadow:0 0 0 0 rgba(224,161,0,.55); animation:bkpulse 1.6s infinite}
+@keyframes bkpulse{0%{box-shadow:0 0 0 0 rgba(224,161,0,.55)} 70%{box-shadow:0 0 0 7px rgba(224,161,0,0)} 100%{box-shadow:0 0 0 0 rgba(224,161,0,0)}}
+.act.seen{flex:0 0 auto; padding:11px 16px; background:var(--spark); border-color:var(--spark); color:#111; font-weight:700}
 
 /* selezione multipla */
 #selectToggle.on{background:var(--ink); color:#fff; border-color:var(--ink)}
