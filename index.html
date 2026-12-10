@@ -399,9 +399,16 @@
       <div class="mrow">
         <div class="mfield"><label id="remDueLabel">Scadenza (facoltativa)</label><input id="remDue" class="input" type="date" /></div>
         <div class="mfield"><label>Ricorrenza</label>
-          <label style="display:flex; align-items:center; gap:8px; font-size:14px; font-weight:500; padding-top:11px">
-            <input id="remRecur" type="checkbox" style="width:auto" /> Ogni anno
-          </label>
+          <select id="remRecurSel" class="sel" style="width:100%">
+            <option value="0">Nessuna</option>
+            <option value="1">Ogni mese</option>
+            <option value="2">Ogni 2 mesi</option>
+            <option value="3">Ogni 3 mesi</option>
+            <option value="6">Ogni 6 mesi</option>
+            <option value="12">Ogni anno</option>
+            <option value="custom">Altro…</option>
+          </select>
+          <input id="remRecurN" class="input hide" type="number" inputmode="numeric" min="1" step="1" placeholder="ogni quanti mesi" style="margin-top:8px" />
         </div>
       </div>
       <div class="mfield"><label>Note / dettagli</label><textarea id="remNotes" class="input" style="min-height:80px; resize:vertical" placeholder="Dettagli, condizioni, riferimenti…"></textarea></div>
@@ -483,7 +490,7 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<script src="app.js?v=6"></script>
+<script src="app.js?v=7"></script>
 <script>
 (function(){
   var root=document.documentElement;

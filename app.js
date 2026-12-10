@@ -2191,6 +2191,16 @@ let REM_CLIENTS=null, REM_CLIENT_MAP=null, REM_EDIT_ID=null, REM_CLIENT_DETAIL=n
 function remIsSuper(){ return ME && ME.role==="super_admin"; }
 function remOwnerClientId(){ return remIsSuper() ? null : (CLIENT?CLIENT.id:null); }
 function remKindLbl(k){ return ({generico:"Generico",attivazione:"Attivazione",annuale:"Canone annuale"})[k]||""; }
+// mesi di ricorrenza (retro-compatibile con il vecchio recurrence='annual')
+function remMonths(r){ const m=(r&&r.recur_months!=null)?r.recur_months:0; return m>0?m:((r&&r.recurrence==="annual")?12:0); }
+// etichetta ricorrenza: "Ogni mese", "Ogni 3 mesi", "Ogni anno", "Ogni 1 anno e 3 mesi"
+function remRecurLabel(m){
+  if(!m||m<=0) return "";
+  if(m<12) return m===1?"Ogni mese":"Ogni "+m+" mesi";
+  if(m%12===0){ const y=m/12; return "Ogni "+(y===1?"anno":y+" anni"); }
+  const y=Math.floor(m/12), mm=m%12;
+  return "Ogni "+(y===1?"1 anno":y+" anni")+" e "+(mm===1?"1 mese":mm+" mesi");
+}
 function remPeriodStart(p){
   const d=new Date(); d.setHours(0,0,0,0);
   if(p==="week"){ const g=(d.getDay()+6)%7; d.setDate(d.getDate()-g); }
@@ -2246,9 +2256,14 @@ async function loadReminders(){
   if(REM_VIEW==="history") return loadRemHistory();
   if(REM_VIEW==="report")  return loadRemReport();
   if(REM_VIEW==="clienti") return loadRemClientsView();
-  const { data, error } = await sb.from("reminders")
-    .select("id,title,notes,amount_cents,kind,due_date,recurrence,status,sort_order,target_client_id,created_at")
+  let { data, error } = await sb.from("reminders")
+    .select("id,title,notes,amount_cents,kind,due_date,recurrence,recur_months,status,sort_order,target_client_id,created_at")
     .eq("status","aperto").limit(3000);
+  if(error){ // recur_months non ancora creata: ricarico senza
+    ({ data, error } = await sb.from("reminders")
+      .select("id,title,notes,amount_cents,kind,due_date,recurrence,status,sort_order,target_client_id,created_at")
+      .eq("status","aperto").limit(3000));
+  }
   if(error){ box.innerHTML='<div class="empty">Errore: '+esc(error.message)+'</div>'; return; }
   REM=data||[]; renderReminders();
 }
@@ -2271,7 +2286,7 @@ function remCardHtml(r,today,i,n){
   const cname=r.target_client_id && REM_CLIENT_MAP ? REM_CLIENT_MAP[r.target_client_id] : "";
   const badges=[];
   if(r.kind!=="generico") badges.push('<span class="rem-badge kind">'+remKindLbl(r.kind)+'</span>');
-  if(r.recurrence==="annual") badges.push('<span class="rem-badge annual">Ogni anno</span>');
+  const _rm=remMonths(r); if(_rm>0) badges.push('<span class="rem-badge annual">'+remRecurLabel(_rm)+'</span>');
   if(over) badges.push('<span class="rem-badge over">Scaduto</span>');
   else if(soon) badges.push('<span class="rem-badge due">Oggi</span>');
   const move=REM_SORT==="manual"
@@ -2565,10 +2580,19 @@ $("#remClientSuggest") && $("#remClientSuggest").addEventListener("click", async
   $("#remClientInput").value=it.dataset.name;
   $("#remClientSuggest").classList.add("hide");
 });
+function remRecurToggleCustom(){ const s=$("#remRecurSel"); if(s) $("#remRecurN").classList.toggle("hide", s.value!=="custom"); }
+function remSetRecur(m){ m=m||0; const s=$("#remRecurSel"), n=$("#remRecurN"); if(!s) return;
+  if(["0","1","2","3","6","12"].includes(String(m))){ s.value=String(m); n.value=""; }
+  else { s.value="custom"; n.value=m; }
+  remRecurToggleCustom(); }
+function remGetRecur(){ const s=$("#remRecurSel"); if(!s) return 0;
+  if(s.value==="custom"){ const v=parseInt($("#remRecurN").value,10); return (isNaN(v)||v<1)?0:v; }
+  return parseInt(s.value,10)||0; }
+$("#remRecurSel") && $("#remRecurSel").addEventListener("change", remRecurToggleCustom);
 function remSyncModalUI(){
   const k=$("#remKind").value;
   $("#remDueLabel").textContent = k==="annuale" ? "Data rinnovo" : "Scadenza (facoltativa)";
-  const rc=$("#remRecur"); if(k==="annuale"){ rc.checked=true; rc.disabled=true; } else { rc.disabled=false; }
+  const s=$("#remRecurSel"); if(s){ if(k==="annuale"){ remSetRecur(12); s.disabled=true; } else { s.disabled=false; } }
   $("#remClientRow").classList.toggle("hide", !(remIsSuper() && k!=="generico"));
   $("#remAlsoAnnualCard").classList.toggle("hide", !(remIsSuper() && k==="attivazione"));
   if($("#remAlsoAnnualCard").classList.contains("hide")){ $("#remAlsoAnnual").checked=false; $("#remAlsoAnnualFields").classList.add("hide"); }
@@ -2583,7 +2607,7 @@ async function openRemModal(r){
   $("#remAmount").value = (r&&r.amount_cents!=null)?(r.amount_cents/100):"";
   $("#remDue").value = (r&&r.due_date)?r.due_date:"";
   $("#remNotes").value = r?(r.notes||""):"";
-  $("#remRecur").checked = r?(r.recurrence==="annual"):false;
+  remSetRecur(r?remMonths(r):0);
   remSetClient(r?r.target_client_id:"");
   $("#remAlsoAnnual").checked=false; $("#remAlsoAnnualFields").classList.add("hide");
   $("#remDelete").classList.toggle("hide", !r);
@@ -2609,17 +2633,16 @@ async function saveRem(){
       if(hit) tcid=hit.id;
       else if(typedRaw) tcid=await remCreateClient(typedRaw); }   // nome nuovo -> crea al volo
   }
-  const rec = ($("#remRecur").checked || k==="annuale") ? "annual" : "none";
+  let months = remGetRecur(); if(k==="annuale") months = 12;
   const payload={
     title, notes:$("#remNotes").value.trim()||null, amount_cents:eurToCents($("#remAmount").value),
-    kind:k, due_date:$("#remDue").value||null, recurrence:rec, target_client_id:tcid
+    kind:k, due_date:$("#remDue").value||null,
+    recurrence:(months===12?"annual":"none"), recur_months:months, target_client_id:tcid
   };
-  let err;
-  if(REM_EDIT_ID){ ({error:err}=await sb.from("reminders").update(payload).eq("id",REM_EDIT_ID)); }
-  else {
-    payload.client_id=remOwnerClientId();
-    ({error:err}=await sb.from("reminders").insert(payload));
-  }
+  const remSave1=()=>{ if(REM_EDIT_ID) return sb.from("reminders").update(payload).eq("id",REM_EDIT_ID);
+    payload.client_id=remOwnerClientId(); return sb.from("reminders").insert(payload); };
+  let { error:err } = await remSave1();
+  if(err && /recur_months/.test(err.message||"")){ delete payload.recur_months; ({ error:err } = await remSave1()); }
   if(err){ m.className="msg err"; m.textContent="Errore: "+err.message; return; }
   // convenienza: crea anche il canone annuale collegato
   if(!REM_EDIT_ID && remIsSuper() && k==="attivazione" && $("#remAlsoAnnual").checked){
@@ -2627,7 +2650,7 @@ async function saveRem(){
     if(aAmt!=null || aDue){
       await sb.from("reminders").insert({
         title:"Canone annuale — "+title, notes:null, amount_cents:aAmt, kind:"annuale",
-        due_date:aDue, recurrence:"annual", target_client_id:tcid, client_id:remOwnerClientId()
+        due_date:aDue, recurrence:"annual", recur_months:12, target_client_id:tcid, client_id:remOwnerClientId()
       });
     }
   }
