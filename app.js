@@ -2190,7 +2190,7 @@ let REM_CLIENTS=null, REM_CLIENT_MAP=null, REM_EDIT_ID=null, REM_CLIENT_DETAIL=n
 
 function remIsSuper(){ return ME && ME.role==="super_admin"; }
 function remOwnerClientId(){ return remIsSuper() ? null : (CLIENT?CLIENT.id:null); }
-function remKindLbl(k){ return ({generico:"Generico",attivazione:"Attivazione",annuale:"Canone annuale"})[k]||""; }
+function remKindLbl(k){ return ({generico:"Generico",attivazione:"Attivazione",annuale:"Canone ricorrente"})[k]||""; }
 // mesi di ricorrenza (retro-compatibile con il vecchio recurrence='annual')
 function remMonths(r){ const m=(r&&r.recur_months!=null)?r.recur_months:0; return m>0?m:((r&&r.recurrence==="annual")?12:0); }
 // etichetta ricorrenza: "Ogni mese", "Ogni 3 mesi", "Ogni anno", "Ogni 1 anno e 3 mesi"
@@ -2592,7 +2592,10 @@ $("#remRecurSel") && $("#remRecurSel").addEventListener("change", remRecurToggle
 function remSyncModalUI(){
   const k=$("#remKind").value;
   $("#remDueLabel").textContent = k==="annuale" ? "Data rinnovo" : "Scadenza (facoltativa)";
-  const s=$("#remRecurSel"); if(s){ if(k==="annuale"){ remSetRecur(12); s.disabled=true; } else { s.disabled=false; } }
+  // la ricorrenza si imposta SOLO dal tipo "Canone ricorrente"
+  const isRic = (k==="annuale");
+  $("#remRecurRow").classList.toggle("hide", !isRic);
+  const s=$("#remRecurSel"); if(s){ s.disabled=false; if(isRic){ if(remGetRecur()<=0) remSetRecur(12); } else remSetRecur(0); }
   $("#remClientRow").classList.toggle("hide", !(remIsSuper() && k!=="generico"));
   $("#remAlsoAnnualCard").classList.toggle("hide", !(remIsSuper() && k==="attivazione"));
   if($("#remAlsoAnnualCard").classList.contains("hide")){ $("#remAlsoAnnual").checked=false; $("#remAlsoAnnualFields").classList.add("hide"); }
@@ -2633,7 +2636,8 @@ async function saveRem(){
       if(hit) tcid=hit.id;
       else if(typedRaw) tcid=await remCreateClient(typedRaw); }   // nome nuovo -> crea al volo
   }
-  let months = remGetRecur(); if(k==="annuale") months = 12;
+  let months = (k==="annuale") ? remGetRecur() : 0;
+  if(k==="annuale" && months<=0) months = 12;   // un canone ricorrente deve ricorrere
   const payload={
     title, notes:$("#remNotes").value.trim()||null, amount_cents:eurToCents($("#remAmount").value),
     kind:k, due_date:$("#remDue").value||null,

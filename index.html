@@ -386,7 +386,7 @@
           <select id="remKind" class="sel" style="width:100%">
             <option value="generico">Generico</option>
             <option value="attivazione">Attivazione servizio</option>
-            <option value="annuale">Canone annuale</option>
+            <option value="annuale">Canone ricorrente</option>
           </select>
         </div>
         <div class="mfield"><label>Importo €</label><input id="remAmount" class="input" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Facoltativo" /></div>
@@ -398,7 +398,7 @@
       </div>
       <div class="mrow">
         <div class="mfield"><label id="remDueLabel">Scadenza (facoltativa)</label><input id="remDue" class="input" type="date" /></div>
-        <div class="mfield"><label>Ricorrenza</label>
+        <div class="mfield" id="remRecurRow"><label>Ricorrenza</label>
           <select id="remRecurSel" class="sel" style="width:100%">
             <option value="0">Nessuna</option>
             <option value="1">Ogni mese</option>
@@ -455,7 +455,7 @@
           <select id="remEvKind" class="sel" style="width:100%">
             <option value="generico">Generico</option>
             <option value="attivazione">Attivazione servizio</option>
-            <option value="annuale">Canone annuale</option>
+            <option value="annuale">Canone ricorrente</option>
           </select>
         </div>
         <div class="mfield"><label>Importo €</label><input id="remEvAmount" class="input" type="number" inputmode="decimal" min="0" step="0.01" /></div>
@@ -490,7 +490,7 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<script src="app.js?v=7"></script>
+<script src="app.js?v=8"></script>
 <script>
 (function(){
   var root=document.documentElement;
