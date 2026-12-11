@@ -2387,10 +2387,10 @@ async function loadRemReport(){
   const from=remPeriodStart(REM_RP), today=isoToday();
   let q=sb.from("reminder_events").select("kind,amount_cents,event_date,target_client_id").eq("event_type","fatto");
   if(from) q=q.gte("event_date",from);
-  const [{data:ev},{data:open}]=await Promise.all([
-    q.limit(8000),
-    sb.from("reminders").select("kind,amount_cents,due_date,target_client_id,recurrence").eq("status","aperto").limit(8000)
-  ]);
+  let openRes = await sb.from("reminders").select("kind,amount_cents,due_date,target_client_id,recurrence,recur_months").eq("status","aperto").limit(8000);
+  if(openRes.error){ openRes = await sb.from("reminders").select("kind,amount_cents,due_date,target_client_id,recurrence").eq("status","aperto").limit(8000); }
+  const { data:ev } = await q.limit(8000);
+  const open = openRes.data;
   const rows=ev||[];
   let incasso=0, nPagati=0; const perKind={}, perClient={};
   rows.forEach(r=>{ if(r.amount_cents!=null){ incasso+=r.amount_cents; nPagati++;
@@ -2398,6 +2398,11 @@ async function loadRemReport(){
     if(r.target_client_id) perClient[r.target_client_id]=(perClient[r.target_client_id]||0)+r.amount_cents; } });
   let inArrivo=0, scaduti=0;
   (open||[]).forEach(r=>{ if(r.amount_cents==null||!r.due_date) return; if(r.due_date<today) scaduti+=r.amount_cents; else inArrivo+=r.amount_cents; });
+  // reddito ricorrente normalizzato al mese (importo / mesi di ricorrenza)
+  let mrrCents=0, nRic=0; const perClientMrr={};
+  (open||[]).forEach(r=>{ const mm=remMonths(r); if(mm>0 && r.amount_cents!=null){ const mo=r.amount_cents/mm; mrrCents+=mo; nRic++;
+    if(r.target_client_id) perClientMrr[r.target_client_id]=(perClientMrr[r.target_client_id]||0)+mo; } });
+  const cOrdMrr=Object.entries(perClientMrr).map(([id,v])=>[REM_CLIENT_MAP&&REM_CLIENT_MAP[id]?REM_CLIENT_MAP[id]:"—",v]).sort((a,b)=>b[1]-a[1]);
   const nomeP={week:"questa settimana",month:"questo mese",year:"quest'anno",all:"da sempre"}[REM_RP];
   const kOrd=Object.entries(perKind).sort((a,b)=>b[1]-a[1]);
   const cOrd=Object.entries(perClient).map(([id,v])=>[REM_CLIENT_MAP&&REM_CLIENT_MAP[id]?REM_CLIENT_MAP[id]:"—",v]).sort((a,b)=>b[1]-a[1]);
@@ -2409,9 +2414,14 @@ async function loadRemReport(){
       '<div class="card" style="margin:0"><p style="margin:0 0 4px">In arrivo (con importo)</p><div style="font-size:22px; font-weight:800">'+euro(inArrivo)+'</div><div style="color:var(--muted); font-size:12px">scadenze future</div></div>'+
       '<div class="card" style="margin:0"><p style="margin:0 0 4px">Scaduti da incassare</p><div style="font-size:22px; font-weight:800; color:var(--stop)">'+euro(scaduti)+'</div><div style="color:var(--muted); font-size:12px">già oltre la data</div></div>'+
     '</div>'+
+    (mrrCents>0?'<div class="card" style="margin-bottom:14px"><p style="margin:0 0 4px">Reddito ricorrente</p>'+
+      '<div style="font-size:28px; font-weight:800; color:var(--ok)">'+euro(Math.round(mrrCents))+' <span style="font-size:14px; font-weight:600; color:var(--muted)">/ mese</span></div>'+
+      '<div style="color:var(--muted); font-size:12px">pari a '+euro(Math.round(mrrCents*12))+' / anno · '+nRic+(nRic===1?' ricorrente':' ricorrenti')+'</div>'+
+      (cOrdMrr.length>1?'<div style="margin-top:10px">'+cOrdMrr.map(([n,v])=>'<div style="display:flex; justify-content:space-between; padding:6px 0; border-top:1px solid var(--line-soft); font-size:14px"><span>'+esc(n)+'</span><b>'+euro(Math.round(v))+' / mese</b></div>').join("")+'</div>':"")+
+    '</div>':"")+
     (kOrd.length?'<div class="card"><h3 style="margin:0 0 10px">Per tipo</h3>'+kOrd.map(([k,v])=>'<div style="display:flex; justify-content:space-between; padding:7px 0; border-top:1px solid var(--line-soft)"><span>'+esc(remKindLbl(k)||"Generico")+'</span><b>'+euro(v)+'</b></div>').join("")+'</div>':"")+
     (cOrd.length?'<div class="card"><h3 style="margin:0 0 10px">Per cliente</h3>'+cOrd.map(([n,v])=>'<div style="display:flex; justify-content:space-between; padding:7px 0; border-top:1px solid var(--line-soft)"><span>'+esc(n)+'</span><b>'+euro(v)+'</b></div>').join("")+'</div>':"")+
-    (incasso===0&&inArrivo===0&&scaduti===0?'<div class="empty">Nessun importo in questo periodo. Aggiungi importi ai promemoria per vederne qui il calcolo.</div>':"");
+    (incasso===0&&inArrivo===0&&scaduti===0&&mrrCents===0?'<div class="empty">Nessun importo in questo periodo. Aggiungi importi ai promemoria per vederne qui il calcolo.</div>':"");
 }
 
 /* ---- vista Clienti: quanto ha generato ognuno + storico ---- */
