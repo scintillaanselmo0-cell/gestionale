@@ -393,3 +393,31 @@ input,select{font-family:inherit}
 .cart-badge{ display:inline-block; font-size:11px; font-weight:700; padding:3px 9px; border-radius:999px; white-space:nowrap; }
 .cart-badge.paid{ background:var(--ok-bg); color:var(--ok); border:1px solid var(--ok-line); }
 .cart-badge.pend{ background:var(--warn-bg); color:var(--warn); border:1px solid var(--warn-line); }
+
+/* ===== sfondo hero: watermark SCINTILLA + bagliore dorato (tutte le pagine) ===== */
+html,body{overflow-x:clip}
+body::before{ /* bagliore dorato in alto */
+  content:""; position:fixed; inset:0; z-index:-2; pointer-events:none;
+  background:radial-gradient(760px 420px at 50% -6%, rgba(224,161,0,.14), transparent 60%);
+}
+body::after{ /* griglia tecnica tenue, sfumata verso il basso */
+  content:""; position:fixed; inset:0; z-index:-3; pointer-events:none;
+  background:
+    linear-gradient(to right, rgba(20,25,23,.035) 1px, transparent 1px) 0 0/58px 58px,
+    linear-gradient(to bottom, rgba(20,25,23,.035) 1px, transparent 1px) 0 0/58px 58px;
+  -webkit-mask-image:radial-gradient(130% 70% at 50% 0%, #000 35%, transparent 80%);
+          mask-image:radial-gradient(130% 70% at 50% 0%, #000 35%, transparent 80%);
+}
+.scintilla-wmark{
+  position:fixed; z-index:-1; top:clamp(6px,2.4vw,26px); left:50%; transform:translateX(-50%);
+  width:min(1120px,100vw); height:auto; pointer-events:none; user-select:none; overflow:visible;
+}
+.scintilla-wmark text{ font-family:'Anton','Inter',sans-serif; fill:rgba(224,161,0,.10); letter-spacing:.01em }
+/* tema scuro */
+[data-theme="dark"] body::before{ background:radial-gradient(760px 420px at 50% -6%, rgba(233,181,60,.16), transparent 60%) }
+[data-theme="dark"] body::after{
+  background:
+    linear-gradient(to right, rgba(255,255,255,.028) 1px, transparent 1px) 0 0/58px 58px,
+    linear-gradient(to bottom, rgba(255,255,255,.028) 1px, transparent 1px) 0 0/58px 58px;
+}
+[data-theme="dark"] .scintilla-wmark text{ fill:rgba(233,181,60,.13) }
