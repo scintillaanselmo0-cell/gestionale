@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="it">
+<html lang="it" data-theme="dark">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -14,8 +14,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="style.css?v=5" />
-<script>try{if(localStorage.getItem('scintilla-theme')==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}</script>
+<link rel="stylesheet" href="style.css?v=6" />
+<script>document.documentElement.setAttribute('data-theme','dark');</script>
 </head>
 <body>
 
@@ -48,7 +48,6 @@
     <div class="brand"><span class="spark"></span>Scintilla</div>
     <div style="display:flex; align-items:center; gap:10px">
       <div id="clientTag" class="client-tag"></div>
-      <button id="themeBtn" class="icon-btn" title="Tema scuro" aria-label="Cambia tema">☾</button>
       <button id="logoutBtn" class="icon-btn">Esci</button>
     </div>
   </header>
@@ -86,7 +85,7 @@
       </select>
       <button class="chip hide" id="bkTrunkFilter" style="border-color:#AE874B;color:#AE874B;font-weight:700">TRUNK SHOW</button>
       <button class="chip" id="selectToggle" style="margin-left:auto">Seleziona</button>
-      <button class="chip" id="addBookingBtn" style="background:var(--ink);color:#fff;border-color:var(--ink)">+ Aggiungi</button>
+      <button class="chip" id="addBookingBtn" style="background:var(--spark);color:#141210;border-color:var(--spark)">+ Aggiungi</button>
     </div>
     <div id="newBanner" class="new-banner hide"></div>
     <div id="bookingsList"><div class="loading">Carico…</div></div>
@@ -106,7 +105,7 @@
         <button class="chip" id="agNext" aria-label="Giorno successivo">›</button>
         <button class="chip" id="agToday">Oggi</button>
         <button class="chip" id="agStaffBtn" style="margin-left:auto">Personale</button>
-        <button class="chip" id="agAdd" style="background:var(--ink);color:#fff;border-color:var(--ink)">+ Appuntamento</button>
+        <button class="chip" id="agAdd" style="background:var(--spark);color:#141210;border-color:var(--spark)">+ Appuntamento</button>
       </div>
       <div id="agendaGrid" class="ag-grid"><div class="loading">Carico…</div></div>
       <p class="ag-hint">Trascina un appuntamento per spostarlo o cambiarlo di operatore · trascina il bordo inferiore per allungare la durata · tocca uno spazio vuoto per aggiungere.</p>
@@ -125,7 +124,7 @@
   <main id="tab-customers" class="wrap hide">
     <div class="filters">
       <input id="custSearch" class="input" style="max-width:280px" placeholder="Cerca nome, telefono, email…" />
-      <button class="chip" id="addCustBtn" style="background:var(--ink);color:#fff;border-color:var(--ink); margin-left:auto">+ Aggiungi cliente</button>
+      <button class="chip" id="addCustBtn" style="background:var(--spark);color:#141210;border-color:var(--spark); margin-left:auto">+ Aggiungi cliente</button>
     </div>
     <div id="custCount" style="font-size:13px; color:var(--muted); margin-bottom:10px"></div>
     <div id="customersList"><div class="loading">Carico…</div></div>
@@ -136,7 +135,7 @@
     <div id="svcCatFilter" class="filters"></div>
     <div class="filters">
       <input id="svcSearch" class="input" style="max-width:280px" placeholder="Cerca servizio…" />
-      <button class="chip" id="addSvcBtn" style="background:var(--ink);color:#fff;border-color:var(--ink); margin-left:auto">+ Aggiungi servizio</button>
+      <button class="chip" id="addSvcBtn" style="background:var(--spark);color:#141210;border-color:var(--spark); margin-left:auto">+ Aggiungi servizio</button>
     </div>
     <div id="servicesList"><div class="loading">Carico…</div></div>
   </main>
@@ -176,7 +175,7 @@
       <button class="chip" data-rv="history">Storico</button>
       <button class="chip" data-rv="clienti" id="remClientiChip">Clienti</button>
       <button class="chip" data-rv="report">Report</button>
-      <button class="chip" id="remAddBtn" style="background:var(--ink);color:#fff;border-color:var(--ink); margin-left:auto">+ Aggiungi</button>
+      <button class="chip" id="remAddBtn" style="background:var(--spark);color:#141210;border-color:var(--spark); margin-left:auto">+ Aggiungi</button>
     </div>
     <div class="filters" id="remTools">
       <input id="remSearch" class="input" style="max-width:260px" placeholder="Cerca…" />
@@ -497,14 +496,5 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="app.js?v=10"></script>
-<script>
-(function(){
-  var root=document.documentElement;
-  function updateBtn(){ var b=document.getElementById('themeBtn'); if(b){ var d=root.getAttribute('data-theme')==='dark'; b.textContent=d?'☀︎':'☾'; b.title=d?'Tema chiaro':'Tema scuro'; } }
-  function setTheme(t){ if(t==='dark') root.setAttribute('data-theme','dark'); else root.removeAttribute('data-theme'); try{localStorage.setItem('scintilla-theme',t);}catch(e){} updateBtn(); }
-  document.addEventListener('click', function(e){ var b=e.target.closest&&e.target.closest('#themeBtn'); if(!b) return; setTheme(root.getAttribute('data-theme')==='dark'?'light':'dark'); });
-  updateBtn();
-})();
-</script>
 </body>
 </html>
