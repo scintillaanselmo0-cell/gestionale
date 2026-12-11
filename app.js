@@ -2257,9 +2257,9 @@ async function loadReminders(){
   if(REM_VIEW==="report")  return loadRemReport();
   if(REM_VIEW==="clienti") return loadRemClientsView();
   let { data, error } = await sb.from("reminders")
-    .select("id,title,notes,amount_cents,kind,due_date,recurrence,recur_months,status,sort_order,target_client_id,created_at")
+    .select("id,title,notes,amount_cents,expense_cents,kind,due_date,recurrence,recur_months,status,sort_order,target_client_id,created_at")
     .eq("status","aperto").limit(3000);
-  if(error){ // recur_months non ancora creata: ricarico senza
+  if(error){ // recur_months/expense_cents non ancora create: ricarico senza
     ({ data, error } = await sb.from("reminders")
       .select("id,title,notes,amount_cents,kind,due_date,recurrence,status,sort_order,target_client_id,created_at")
       .eq("status","aperto").limit(3000));
@@ -2301,7 +2301,7 @@ function remCardHtml(r,today,i,n){
         (cname?'<span>🏷 '+esc(cname)+'</span>':'')+ badges.join(" ")+
       '</div>'+
     '</div><div style="display:flex; align-items:flex-start; gap:8px">'+
-      (r.amount_cents!=null?'<div class="rem-amt">'+euro(r.amount_cents)+'</div>':'')+ move +
+      (r.amount_cents!=null?'<div class="rem-amt">'+euro(r.amount_cents)+(r.expense_cents?'<div style="font-size:11px; font-weight:600; color:var(--muted); margin-top:2px">− '+euro(r.expense_cents)+' spese · netto '+euro(r.amount_cents-r.expense_cents)+'</div>':'')+'</div>':'')+ move +
     '</div></div>'+
     '<div class="actions">'+
       '<button class="act confirm" data-rdone="'+r.id+'">Fatto</button>'+
@@ -2385,38 +2385,44 @@ async function loadRemHistory(){
 async function loadRemReport(){
   const box=$("#remBox"); await remEnsureClients();
   const from=remPeriodStart(REM_RP), today=isoToday();
-  let q=sb.from("reminder_events").select("kind,amount_cents,event_date,target_client_id").eq("event_type","fatto");
-  if(from) q=q.gte("event_date",from);
-  let openRes = await sb.from("reminders").select("kind,amount_cents,due_date,target_client_id,recurrence,recur_months").eq("status","aperto").limit(8000);
+  const mkEv=(sel)=>{ let x=sb.from("reminder_events").select(sel).eq("event_type","fatto"); if(from) x=x.gte("event_date",from); return x.limit(8000); };
+  let evRes = await mkEv("kind,amount_cents,expense_cents,event_date,target_client_id");
+  if(evRes.error) evRes = await mkEv("kind,amount_cents,event_date,target_client_id");
+  const ev = evRes.data;
+  let openRes = await sb.from("reminders").select("kind,amount_cents,expense_cents,due_date,target_client_id,recurrence,recur_months").eq("status","aperto").limit(8000);
   if(openRes.error){ openRes = await sb.from("reminders").select("kind,amount_cents,due_date,target_client_id,recurrence").eq("status","aperto").limit(8000); }
-  const { data:ev } = await q.limit(8000);
   const open = openRes.data;
   const rows=ev||[];
-  let incasso=0, nPagati=0; const perKind={}, perClient={};
-  rows.forEach(r=>{ if(r.amount_cents!=null){ incasso+=r.amount_cents; nPagati++;
+  let incasso=0, speseTot=0, nPagati=0; const perKind={}, perClient={};
+  rows.forEach(r=>{ if(r.expense_cents!=null) speseTot+=r.expense_cents;
+    if(r.amount_cents!=null){ incasso+=r.amount_cents; nPagati++;
     perKind[r.kind||"generico"]=(perKind[r.kind||"generico"]||0)+r.amount_cents;
     if(r.target_client_id) perClient[r.target_client_id]=(perClient[r.target_client_id]||0)+r.amount_cents; } });
   let inArrivo=0, scaduti=0;
   (open||[]).forEach(r=>{ if(r.amount_cents==null||!r.due_date) return; if(r.due_date<today) scaduti+=r.amount_cents; else inArrivo+=r.amount_cents; });
   // reddito ricorrente normalizzato al mese (importo / mesi di ricorrenza)
-  let mrrCents=0, nRic=0; const perClientMrr={};
-  (open||[]).forEach(r=>{ const mm=remMonths(r); if(mm>0 && r.amount_cents!=null){ const mo=r.amount_cents/mm; mrrCents+=mo; nRic++;
-    if(r.target_client_id) perClientMrr[r.target_client_id]=(perClientMrr[r.target_client_id]||0)+mo; } });
+  let mrrCents=0, mrrNetCents=0, nRic=0; const perClientMrr={};
+  (open||[]).forEach(r=>{ const mm=remMonths(r); if(mm>0 && r.amount_cents!=null){ const mo=r.amount_cents/mm, mn=(r.amount_cents-(r.expense_cents||0))/mm; mrrCents+=mo; mrrNetCents+=mn; nRic++;
+    if(r.target_client_id) perClientMrr[r.target_client_id]=(perClientMrr[r.target_client_id]||0)+mn; } });
   const cOrdMrr=Object.entries(perClientMrr).map(([id,v])=>[REM_CLIENT_MAP&&REM_CLIENT_MAP[id]?REM_CLIENT_MAP[id]:"—",v]).sort((a,b)=>b[1]-a[1]);
   const nomeP={week:"questa settimana",month:"questo mese",year:"quest'anno",all:"da sempre"}[REM_RP];
   const kOrd=Object.entries(perKind).sort((a,b)=>b[1]-a[1]);
   const cOrd=Object.entries(perClient).map(([id,v])=>[REM_CLIENT_MAP&&REM_CLIENT_MAP[id]?REM_CLIENT_MAP[id]:"—",v]).sort((a,b)=>b[1]-a[1]);
   box.innerHTML=
-    '<div class="card" style="text-align:center; margin-bottom:14px"><p style="margin:0 0 4px">Incassato · '+nomeP+'</p>'+
+    '<div class="card" style="text-align:center; margin-bottom:14px"><p style="margin:0 0 4px">Incassato'+(speseTot>0?' lordo':'')+' · '+nomeP+'</p>'+
       '<div style="font-size:34px; font-weight:800; color:var(--ok)">'+euro(incasso)+'</div>'+
       '<div style="color:var(--muted); font-size:12px">su '+nPagati+' promemoria segnati come fatti</div></div>'+
+    ((incasso>0||speseTot>0)?'<div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:14px">'+
+      '<div class="card" style="margin:0"><p style="margin:0 0 4px">Netto incassato</p><div style="font-size:22px; font-weight:800; color:var(--ok)">'+euro(incasso-speseTot)+'</div><div style="color:var(--muted); font-size:12px">lordo − spese</div></div>'+
+      '<div class="card" style="margin:0"><p style="margin:0 0 4px">Spese</p><div style="font-size:22px; font-weight:800; color:var(--stop)">'+euro(speseTot)+'</div><div style="color:var(--muted); font-size:12px">totale nel periodo</div></div>'+
+    '</div>':'')+
     '<div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:14px">'+
       '<div class="card" style="margin:0"><p style="margin:0 0 4px">In arrivo (con importo)</p><div style="font-size:22px; font-weight:800">'+euro(inArrivo)+'</div><div style="color:var(--muted); font-size:12px">scadenze future</div></div>'+
       '<div class="card" style="margin:0"><p style="margin:0 0 4px">Scaduti da incassare</p><div style="font-size:22px; font-weight:800; color:var(--stop)">'+euro(scaduti)+'</div><div style="color:var(--muted); font-size:12px">già oltre la data</div></div>'+
     '</div>'+
-    (mrrCents>0?'<div class="card" style="margin-bottom:14px"><p style="margin:0 0 4px">Reddito ricorrente</p>'+
-      '<div style="font-size:28px; font-weight:800; color:var(--ok)">'+euro(Math.round(mrrCents))+' <span style="font-size:14px; font-weight:600; color:var(--muted)">/ mese</span></div>'+
-      '<div style="color:var(--muted); font-size:12px">pari a '+euro(Math.round(mrrCents*12))+' / anno · '+nRic+(nRic===1?' ricorrente':' ricorrenti')+'</div>'+
+    (mrrCents>0?'<div class="card" style="margin-bottom:14px"><p style="margin:0 0 4px">Reddito ricorrente'+(mrrNetCents!==mrrCents?' (netto)':'')+'</p>'+
+      '<div style="font-size:28px; font-weight:800; color:var(--ok)">'+euro(Math.round(mrrNetCents))+' <span style="font-size:14px; font-weight:600; color:var(--muted)">/ mese</span></div>'+
+      '<div style="color:var(--muted); font-size:12px">'+(mrrNetCents!==mrrCents?'lordo '+euro(Math.round(mrrCents))+'/mese · ':'')+'pari a '+euro(Math.round(mrrNetCents*12))+' / anno · '+nRic+(nRic===1?' ricorrente':' ricorrenti')+'</div>'+
       (cOrdMrr.length>1?'<div style="margin-top:10px">'+cOrdMrr.map(([n,v])=>'<div style="display:flex; justify-content:space-between; padding:6px 0; border-top:1px solid var(--line-soft); font-size:14px"><span>'+esc(n)+'</span><b>'+euro(Math.round(v))+' / mese</b></div>').join("")+'</div>':"")+
     '</div>':"")+
     (kOrd.length?'<div class="card"><h3 style="margin:0 0 10px">Per tipo</h3>'+kOrd.map(([k,v])=>'<div style="display:flex; justify-content:space-between; padding:7px 0; border-top:1px solid var(--line-soft)"><span>'+esc(remKindLbl(k)||"Generico")+'</span><b>'+euro(v)+'</b></div>').join("")+'</div>':"")+
@@ -2618,6 +2624,7 @@ async function openRemModal(r){
   $("#remTitle").value = r?r.title:"";
   $("#remKind").value = r?r.kind:"generico";
   $("#remAmount").value = (r&&r.amount_cents!=null)?(r.amount_cents/100):"";
+  $("#remExpense").value = (r&&r.expense_cents!=null)?(r.expense_cents/100):"";
   $("#remDue").value = (r&&r.due_date)?r.due_date:"";
   $("#remNotes").value = r?(r.notes||""):"";
   remSetRecur(r?remMonths(r):0);
@@ -2650,13 +2657,14 @@ async function saveRem(){
   if(k==="annuale" && months<=0) months = 12;   // un canone ricorrente deve ricorrere
   const payload={
     title, notes:$("#remNotes").value.trim()||null, amount_cents:eurToCents($("#remAmount").value),
+    expense_cents:eurToCents($("#remExpense").value),
     kind:k, due_date:$("#remDue").value||null,
     recurrence:(months===12?"annual":"none"), recur_months:months, target_client_id:tcid
   };
   const remSave1=()=>{ if(REM_EDIT_ID) return sb.from("reminders").update(payload).eq("id",REM_EDIT_ID);
     payload.client_id=remOwnerClientId(); return sb.from("reminders").insert(payload); };
   let { error:err } = await remSave1();
-  if(err && /recur_months/.test(err.message||"")){ delete payload.recur_months; ({ error:err } = await remSave1()); }
+  if(err && /recur_months|expense_cents/.test(err.message||"")){ delete payload.recur_months; delete payload.expense_cents; ({ error:err } = await remSave1()); }
   if(err){ m.className="msg err"; m.textContent="Errore: "+err.message; return; }
   // convenienza: crea anche il canone annuale collegato
   if(!REM_EDIT_ID && remIsSuper() && k==="attivazione" && $("#remAlsoAnnual").checked){

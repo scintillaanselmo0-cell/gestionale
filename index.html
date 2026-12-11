@@ -391,6 +391,7 @@
         </div>
         <div class="mfield"><label>Importo €</label><input id="remAmount" class="input" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Facoltativo" /></div>
       </div>
+      <div class="mfield"><label>Spese €</label><input id="remExpense" class="input" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Facoltative — es. materiali, costi del lavoro" /></div>
       <div class="mfield hide" id="remClientRow" style="position:relative"><label>Cliente collegato</label>
         <input id="remClientInput" class="input" placeholder="Scrivi il nome del cliente…" autocomplete="off" />
         <input type="hidden" id="remClient" />
@@ -490,7 +491,7 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<script src="app.js?v=9"></script>
+<script src="app.js?v=10"></script>
 <script>
 (function(){
   var root=document.documentElement;
