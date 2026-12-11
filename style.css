@@ -410,7 +410,7 @@ body::after{ /* griglia tecnica tenue, sfumata verso il basso */
 }
 .scintilla-wmark{
   position:fixed; z-index:-1; top:clamp(34px,5.5vw,76px); left:50%; transform:translateX(-50%);
-  width:min(1120px,100vw); height:auto; pointer-events:none; user-select:none; overflow:visible;
+  width:100vw; height:auto; pointer-events:none; user-select:none; overflow:visible;
 }
 .scintilla-wmark text{ font-family:'Anton','Inter',sans-serif; fill:rgba(224,161,0,.10); letter-spacing:.01em }
 /* tema scuro */
