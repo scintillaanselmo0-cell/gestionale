@@ -55,10 +55,9 @@ input,select{font-family:inherit}
 
 /* ==================== APP ==================== */
 .topbar{
-  position:sticky; top:0; z-index:20; background:rgba(244,245,243,.86);
-  backdrop-filter:saturate(1.4) blur(8px); border-bottom:1px solid var(--line);
-  padding:calc(12px + env(safe-area-inset-top)) 16px 12px;
-  display:flex; align-items:center; justify-content:space-between; gap:12px;
+  position:relative; z-index:20; background:none; border:0;
+  padding:calc(8px + env(safe-area-inset-top)) 14px 2px;
+  display:flex; align-items:center; justify-content:flex-end; gap:10px;
 }
 .client-tag{display:flex; align-items:center; gap:9px; min-width:0}
 .client-tag img{height:30px; width:auto; max-width:130px; object-fit:contain; border-radius:6px}
@@ -275,7 +274,6 @@ input,select{font-family:inherit}
 [data-theme="dark"] .toast{ background:var(--spark); color:#141210; border-color:var(--spark) }
 [data-theme="dark"] #agAdd{ background:var(--spark)!important; color:#141210!important; border-color:var(--spark)!important }
 /* superfici con colori fissi */
-[data-theme="dark"] .topbar{ background:rgba(15,17,16,.9) }
 [data-theme="dark"] .ag-block.in_attesa{ background:#2A2410; border-color:#4A3D18 }
 [data-theme="dark"] .ag-resize::after{ background:rgba(255,255,255,.28) }
 #themeBtn{ font-size:15px; line-height:1 }
