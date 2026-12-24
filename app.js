@@ -31,6 +31,56 @@ let MY_UID = null;         // id utente loggato (per i promemoria)
 let PENDING_BOOKING = null; // id prenotazione da aprire (deep-link da notifica push)
 try{ PENDING_BOOKING = new URLSearchParams(location.search).get("b") || null; if(PENDING_BOOKING) history.replaceState(null,"","./"); }catch(_){ }
 
+/* ---- Ristorante/Pizzeria (categoria) ---- */
+const RESTAURANT_CAT_ID = "88b949e0-c5c2-4b0a-9754-bbc0b0dedab8";
+let IS_RESTAURANT = false;   // il cliente in vista è ristorante/pizzeria
+let REST_LATE = 20;          // minuti di tolleranza ritardo
+let REST_CAP = null;         // capienza per slot (per il riepilogo coperti)
+let LATE_TIMER = null;       // intervallo aggiornamento stati "in ritardo"
+
+// rileva se il cliente è ristorante e carica i suoi parametri (ritardo, capienza)
+async function detectRestaurant(clientId){
+  IS_RESTAURANT=false; REST_LATE=20; REST_CAP=null;
+  if(!clientId) return;
+  try{
+    const { data:cats } = await sb.from("client_categories").select("category_id").eq("client_id", clientId);
+    IS_RESTAURANT = (cats||[]).some(c=>c.category_id===RESTAURANT_CAT_ID);
+  }catch(_){ IS_RESTAURANT=false; }
+  if(IS_RESTAURANT){
+    try{
+      const { data:bts } = await sb.from("booking_types").select("rules").eq("client_id", clientId).eq("active", true);
+      (bts||[]).forEach(b=>{ const r=b.rules||{}; if(r.late_minutes!=null) REST_LATE=r.late_minutes; if(r.capacity!=null) REST_CAP=r.capacity; });
+    }catch(_){ }
+  }
+}
+
+// messaggio WhatsApp di sollecito ritardo (precompilato)
+function lateWaMessage(name, ora){
+  const att = (ADMIN_CLIENT?ADMIN_CLIENT.name:(CLIENT?CLIENT.name:"")) || "noi";
+  return `Ciao ${firstName(name)||""}, ti aspettiamo al ${att} per la tua prenotazione delle ${ora||""}. Confermi che stai arrivando? Se non riceviamo risposta entro ${REST_LATE} minuti la prenotazione verrà annullata. Grazie!`.replace(/\s+/g," ").trim();
+}
+
+// aggiorna in tempo reale lo stato "in ritardo" (arancione/rosso) delle schede visibili
+function refreshLateStates(){
+  const now=Date.now();
+  document.querySelectorAll('#bookingsList .bk[data-rest="1"]').forEach(card=>{
+    const dt=card.dataset.dt, status=card.dataset.status;
+    const arrived=card.dataset.arr==="1", paid=card.dataset.paid==="1", notified=card.dataset.notified==="1";
+    const late=parseInt(card.dataset.late,10)||20;
+    card.classList.remove("bk-late","bk-late-red");
+    const waBtn=card.querySelector(".wa-late"); if(waBtn) waBtn.classList.add("hide");
+    if(status!=="confermata" || arrived || paid || !dt) return;
+    const start=new Date(dt).getTime(); if(isNaN(start)) return;
+    const mins=(now-start)/60000;
+    if(mins>=late){
+      card.classList.add("bk-late");
+      if(waBtn) waBtn.classList.remove("hide");
+      if(notified && mins>=late*2) card.classList.add("bk-late-red");  // già sollecitato: promemoria "da annullare" (sempre a mano)
+    }
+  });
+}
+function startLateTimer(){ if(LATE_TIMER) clearInterval(LATE_TIMER); LATE_TIMER=setInterval(refreshLateStates, 60000); }
+
 /* ---- utility ---- */
 const $ = s => document.querySelector(s);
 const esc = s => (s??"").toString().replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -150,6 +200,7 @@ async function boot(){
     if(!cli){ await sb.auth.signOut(); showLogin("Attività non trovata."); return; }
     if(cli.status === "sospeso"){ await sb.auth.signOut(); showLogin("Il tuo account è sospeso. Contatta l'assistenza."); return; }
     CLIENT = cli;
+    await detectRestaurant(CLIENT.id);
   }
 
   renderClientTag();
@@ -185,6 +236,10 @@ async function boot(){
   if(trkChip) trkChip.classList.toggle("hide", !hasTrunk);
 
   startRealtime();
+
+  // tab Eventi privati: solo per ristoranti/pizzerie
+  $("#eventiTabBtn") && $("#eventiTabBtn").classList.toggle("hide", !IS_RESTAURANT);
+  if(IS_RESTAURANT) startLateTimer();
 
   $("#loginView").classList.add("hide");
   $("#appView").classList.remove("hide");
@@ -222,7 +277,8 @@ function switchTab(name){
   if(SELECT_MODE) exitSelect();
   if(name==="bookings") clearNewBadge();
   document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("on",t.dataset.tab===name));
-  ["bookings","history","customers","services","reports","vouchers","reminders","settings","admin","cartellone"].forEach(n=>$("#tab-"+n).classList.toggle("hide",n!==name));
+  ["bookings","history","customers","services","reports","vouchers","reminders","settings","admin","cartellone","eventi"].forEach(n=>{ const el=$("#tab-"+n); if(el) el.classList.toggle("hide",n!==name); });
+  if(name==="eventi")   loadEvents();
   if(name==="bookings"){ loadBookings(); agApplyView(); }
   if(name==="history")  loadHistory();
   if(name==="customers") loadCustomers();
@@ -357,6 +413,7 @@ async function loadBookings(){
   const list=$("#bookingsList"); list.innerHTML='<div class="loading">Carico…</div>';
   const recent = FILTER.when==="recent";
   const baseSel="id,customer_name,customer_phone,booking_date,booking_time,party_size,status,notes,created_at,booking_types(label,key),services(name,duration_min,price_cents)";
+  const restSel=",seen_at,source,paid,table_number,arrived_at,paid_at,late_notified_at";
   const buildQ=(sel)=>{
     let q = sb.from("bookings").select(sel);
     if(recent) q = q.order("created_at",{ascending:false}).limit(200);
@@ -368,8 +425,9 @@ async function loadBookings(){
     if(FILTER.status) q=q.eq("status",FILTER.status);
     return q;
   };
-  // seen_at/source sono opzionali: se la migrazione non è ancora stata eseguita, ricarico senza
-  let { data, error } = await buildQ(baseSel+",seen_at,source");
+  // colonne ristorante/seen opzionali: se la migrazione non è ancora stata eseguita, ricarico con meno colonne
+  let { data, error } = await buildQ(baseSel+restSel);
+  if(error){ ({ data, error } = await buildQ(baseSel+",seen_at,source")); }
   if(error){ ({ data, error } = await buildQ(baseSel)); }
   if(error){ list.innerHTML=`<div class="empty">Errore nel caricamento.</div>`; return; }
   LAST_BOOKINGS = data;
@@ -385,16 +443,24 @@ async function loadBookings(){
   // vista "Recenti": lista piatta, la più recente in alto, con la data in ogni scheda
   if(recent){
     list.innerHTML = `<div class="daygroup">${rows.map(b=>bookingCard(b, true)).join("")}</div>`;
+    refreshLateStates();
     return;
   }
 
   const groups={};
   rows.forEach(b=>{ (groups[b.booking_date] ||= []).push(b); });
-  list.innerHTML = Object.keys(groups).sort().map(day=>`
-    <div class="daygroup">
-      <div class="dayhead">${esc(fmtDay(day))}</div>
-      ${groups[day].map(b=>bookingCard(b)).join("")}
-    </div>`).join("");
+  list.innerHTML = Object.keys(groups).sort().map(day=>{
+    const g=groups[day];
+    let occ="";
+    if(IS_RESTAURANT){
+      const conf=g.filter(b=>b.status==="confermata");
+      const onP =conf.filter(b=>b.source!=="admin").reduce((s,b)=>s+(b.party_size||0),0);
+      const manP=conf.filter(b=>b.source==="admin").reduce((s,b)=>s+(b.party_size||0),0);
+      occ=`<span class="day-occ">Coperti confermati: <b>${onP}</b> online · <b>${manP}</b> manuali · <b>${onP+manP}</b> totale${REST_CAP?` <span style="opacity:.65">(tetto online ${REST_CAP}/slot)</span>`:""}</span>`;
+    }
+    return `<div class="daygroup"><div class="dayhead">${esc(fmtDay(day))}${occ}</div>${g.map(b=>bookingCard(b)).join("")}</div>`;
+  }).join("");
+  refreshLateStates();
 }
 
 function bookingCard(b, showDate){
@@ -403,15 +469,31 @@ function bookingCard(b, showDate){
   const trunk = isTrunk(b);        // prenotazione del trunk show
   const isNew = !b.seen_at;         // prenotazione nuova, non ancora "vista" dal titolare
   const svc = b.services || null;   // presente per gli appuntamenti (saloni)
+  const rest = IS_RESTAURANT && !svc;   // scheda in modalità ristorante (coperti, non appuntamento)
   const acts = [];
   if(isNew) acts.push(`<button class="act seen" data-seen="${b.id}" title="Segna come vista">OK ✓</button>`);
   if(b.status!=="confermata") acts.push(`<button class="act confirm" data-act="confermata" data-id="${b.id}">Conferma</button>`);
+  if(rest && b.status==="confermata" && !b.arrived_at && !b.paid) acts.push(`<button class="act arrived" data-arrived="${b.id}">Arrivato ✓</button>`);
+  if(rest) acts.push(`<button class="act table" data-table="${b.id}" data-cur="${esc(b.table_number||'')}">${b.table_number?('Tavolo '+esc(b.table_number)):'N° tavolo'}</button>`);
+  if(rest && !b.paid) acts.push(`<button class="act paid" data-paid="${b.id}">Pagato €</button>`);
   if(b.status!=="annullata")  acts.push(`<button class="act cancel"  data-act="annullata"  data-id="${b.id}">Annulla</button>`);
   if(b.status==="annullata")  acts.push(`<button class="act reopen"  data-act="in_attesa"  data-id="${b.id}">Riapri</button>`);
   if(waDigits(b.customer_phone)) acts.push(`<a class="act wa" href="${waLink(b.customer_phone)}" target="_blank" rel="noopener" title="WhatsApp">WhatsApp</a>`);
+  if(rest && waDigits(b.customer_phone)) acts.push(`<a class="act wa-late hide" href="#" data-walate="${b.id}" title="Sollecito ritardo">⏱ Ritardo</a>`);
   acts.push(`<button class="act del" data-del="${b.id}" title="Elimina definitivamente">Elimina</button>`);
+
+  const dt = (b.booking_date && b.booking_time) ? `${b.booking_date}T${b.booking_time.slice(0,5)}` : "";
+  const restData = rest
+    ? ` data-rest="1" data-dt="${dt}" data-status="${b.status}" data-arr="${b.arrived_at?1:''}" data-paid="${b.paid?1:''}" data-notified="${b.late_notified_at?1:''}" data-late="${REST_LATE}" data-name="${esc(b.customer_name||'')}" data-phone="${esc(b.customer_phone||'')}" data-time="${b.booking_time?b.booking_time.slice(0,5):''}"`
+    : "";
+  const restBadges = rest ? (
+    (b.paid?`<span class="rb rb-paid">Pagato</span>`:"") +
+    (b.arrived_at && !b.paid?`<span class="rb rb-arr">Arrivato</span>`:"") +
+    (b.table_number?`<span class="rb rb-table">Tavolo ${esc(b.table_number)}</span>`:"")
+  ) : "";
+
   return `
-  <div class="bk${trunk?' trunk':''}${isNew?' isnew':''}" data-id="${b.id}">
+  <div class="bk${trunk?' trunk':''}${isNew?' isnew':''}" data-id="${b.id}"${restData}>
     <div class="bk-top">
       <div style="display:flex; align-items:flex-start; gap:12px">
         <span class="pick" aria-hidden="true"></span>
@@ -433,6 +515,7 @@ function bookingCard(b, showDate){
          ? `<span><b>${esc(svc.name)}</b>${svc.duration_min?` · ${svc.duration_min} min`:""}</span>`
          : `<span><b>${b.party_size}</b> ${b.party_size==1?"persona":"persone"}</span>${type?(trunk?`<span style="background:#AE874B;color:#fff;padding:2px 9px;border-radius:5px;font-weight:700;letter-spacing:.4px;font-size:12px">${esc(type)}</span>`:`<span>${esc(type)}</span>`):""}` }
       <a href="tel:${esc(b.customer_phone)}" style="color:inherit"><b>${esc(b.customer_phone)}</b></a>
+      ${restBadges}
       ${b.notes?`<span style="flex-basis:100%">✎ ${esc(b.notes)}</span>`:""}
     </div>
     <div class="actions">${acts.join("")}</div>
@@ -467,6 +550,43 @@ $("#bookingsList").addEventListener("click", async e=>{
     seen.remove();
     toast("Segnata come vista");
     return;
+  }
+
+  // RISTORANTE: Arrivato (cliente seduto)
+  const arr=e.target.closest("[data-arrived]");
+  if(arr){
+    arr.disabled=true;
+    const { error } = await sb.from("bookings").update({ arrived_at:new Date().toISOString() }).eq("id", arr.dataset.arrived);
+    if(error){ toast("Errore, riprova"); arr.disabled=false; return; }
+    toast("Segnato arrivato"); loadBookings(); return;
+  }
+  // RISTORANTE: Pagato -> libera i posti dello slot
+  const pd=e.target.closest("[data-paid]");
+  if(pd){
+    pd.disabled=true;
+    const { error } = await sb.from("bookings").update({ paid:true, paid_at:new Date().toISOString() }).eq("id", pd.dataset.paid);
+    if(error){ toast("Errore, riprova"); pd.disabled=false; return; }
+    toast("Pagato — posti liberati"); loadBookings(); return;
+  }
+  // RISTORANTE: numero tavolo
+  const tb=e.target.closest("[data-table]");
+  if(tb){
+    const v=prompt("Numero del tavolo:", tb.dataset.cur||"");
+    if(v===null) return;
+    const val=(v||"").trim()||null;
+    const { error } = await sb.from("bookings").update({ table_number:val }).eq("id", tb.dataset.table);
+    if(error){ toast("Errore, riprova"); return; }
+    toast(val?("Tavolo "+val):"Tavolo rimosso"); loadBookings(); return;
+  }
+  // RISTORANTE: WhatsApp sollecito ritardo
+  const wl=e.target.closest("[data-walate]");
+  if(wl){
+    e.preventDefault();
+    const card=wl.closest(".bk"); if(!card) return;
+    const msg=lateWaMessage(card.dataset.name, card.dataset.time);
+    window.open(waLink(card.dataset.phone)+"?text="+encodeURIComponent(msg), "_blank");
+    await sb.from("bookings").update({ late_notified_at:new Date().toISOString() }).eq("id", wl.dataset.walate);
+    setTimeout(loadBookings, 800); return;
   }
 
   const del=e.target.closest("[data-del]");
@@ -1114,6 +1234,8 @@ async function saveNewClient(back, close){
 async function openClientBookings(id, name){
   if(SELECT_MODE) exitSelect();
   ADMIN_CLIENT = { id, name };
+  await detectRestaurant(id);   // azioni ristorante anche in vista super admin
+  if(IS_RESTAURANT) startLateTimer();
   AG_VIEW = "list";   // si entra sempre in Lista
   FILTER = { when:"all", date:"", status:"" };
   document.querySelectorAll('.chip[data-when]').forEach(x=>x.classList.toggle("on", x.dataset.when==="all"));
@@ -1139,6 +1261,7 @@ async function openClientBookings(id, name){
 function closeClientBookings(){
   if(SELECT_MODE) exitSelect();
   ADMIN_CLIENT = null;
+  IS_RESTAURANT = false;
   const hdr=$("#adminBkHeader"); if(hdr) hdr.remove();
   $("#tab-bookings").classList.add("hide");
   $("#tab-admin").classList.remove("hide");
@@ -1335,6 +1458,98 @@ async function saveManualBooking(){
   toast("Prenotazione aggiunta");
   loadBookings();
   if(typeof AG_VIEW!=="undefined" && AG_VIEW==="agenda") loadAgenda();
+}
+
+/* =====================================================================
+   EVENTI PRIVATI (ristoranti) — solo inserimento manuale
+   Usa il tipo booking "evento-privato" (non visibile sul sito).
+   ===================================================================== */
+async function loadEvents(){
+  const list=$("#eventiList"); if(!list) return;
+  list.innerHTML='<div class="loading">Carico…</div>';
+  const scope = ADMIN_CLIENT ? ADMIN_CLIENT.id : (CLIENT ? CLIENT.id : null);
+  if(!scope){ list.innerHTML='<div class="empty">Nessuna attività.</div>'; return; }
+  const { data:bt } = await sb.from("booking_types").select("id").eq("client_id",scope).eq("key","evento-privato").maybeSingle();
+  if(!bt){ list.innerHTML='<div class="empty"><div class="big">◆</div>Sezione eventi non ancora configurata per questa attività.</div>'; return; }
+  const { data, error } = await sb.from("bookings")
+    .select("id,customer_name,customer_phone,booking_date,booking_time,party_size,notes,status")
+    .eq("client_id",scope).eq("booking_type_id",bt.id)
+    .order("booking_date",{ascending:true}).order("booking_time",{ascending:true,nullsFirst:true});
+  if(error){ list.innerHTML='<div class="empty">Errore nel caricamento.</div>'; return; }
+  const rows=data||[];
+  if(!rows.length){ list.innerHTML='<div class="empty"><div class="big">◆</div>Ancora nessun evento privato. Tocca “+ Aggiungi evento”.</div>'; return; }
+  list.innerHTML = rows.map(b=>`
+    <div class="bk">
+      <div class="bk-top">
+        <div><div class="bk-time">${b.booking_time?b.booking_time.slice(0,5):'<span class="notime">Orario da definire</span>'}</div>
+          <div class="bk-name">${esc(b.customer_name||"")}</div></div>
+        <span class="status ${b.status}">${STATUS_LABEL[b.status]||""}</span>
+      </div>
+      <div class="bk-meta">
+        <span>📅 <b>${esc(fmtDay(b.booking_date))}</b></span>
+        <span><b>${b.party_size}</b> ${b.party_size==1?"persona":"persone"}</span>
+        ${b.customer_phone?`<a href="tel:${esc(b.customer_phone)}" style="color:inherit"><b>${esc(b.customer_phone)}</b></a>`:""}
+        ${b.notes?`<span style="flex-basis:100%">✎ ${esc(b.notes)}</span>`:""}
+      </div>
+      <div class="actions">
+        ${waDigits(b.customer_phone)?`<a class="act wa" href="${waLink(b.customer_phone)}" target="_blank" rel="noopener">WhatsApp</a>`:""}
+        <button class="act del" data-evdel="${b.id}">Elimina</button>
+      </div>
+    </div>`).join("");
+}
+
+$("#eventiAddBtn") && $("#eventiAddBtn").addEventListener("click", openEventModal);
+$("#eventiList") && $("#eventiList").addEventListener("click", async e=>{
+  const d=e.target.closest("[data-evdel]"); if(!d) return;
+  if(!confirm("Eliminare questo evento privato?")) return;
+  d.disabled=true;
+  const { error } = await sb.from("bookings").delete().eq("id", d.dataset.evdel);
+  if(error){ toast("Errore, riprova"); d.disabled=false; return; }
+  toast("Evento eliminato"); loadEvents();
+});
+
+function openEventModal(){
+  const back=document.createElement("div"); back.className="modal-back"; back.id="evBack";
+  back.innerHTML=`
+    <div class="modal">
+      <div class="modal-head"><h3>Nuovo evento privato</h3><button class="modal-x" id="evClose">✕</button></div>
+      <div class="modal-body">
+        <div id="evMsg" class="msg"></div>
+        <div class="mfield"><label>Nome / riferimento</label><input id="evName" class="input" placeholder="Es. Compleanno Rossi" /></div>
+        <div class="mrow">
+          <div class="mfield"><label>Data</label><input id="evDate" type="date" class="input" /></div>
+          <div class="mfield"><label>Orario <span style="color:var(--muted);font-weight:400">(facolt.)</span></label><input id="evTime" type="time" class="input" /></div>
+        </div>
+        <div class="mrow">
+          <div class="mfield"><label>N° persone</label><input id="evParty" type="number" min="1" value="10" class="input" /></div>
+          <div class="mfield"><label>Telefono <span style="color:var(--muted);font-weight:400">(facolt.)</span></label><input id="evPhone" type="tel" class="input" placeholder="350 000 0000" /></div>
+        </div>
+        <div class="mfield"><label>Tipo evento / note</label><textarea id="evNotes" class="input" style="min-height:70px; resize:vertical" placeholder="Es. battesimo, menù concordato, acconto versato…"></textarea></div>
+        <button class="btn" id="evSave" style="margin-top:6px">Salva evento</button>
+      </div>
+    </div>`;
+  document.body.appendChild(back);
+  const close=()=>back.remove();
+  back.querySelector("#evClose").addEventListener("click", close);
+  back.addEventListener("click", e=>{ if(e.target===back) close(); });
+  back.querySelector("#evSave").addEventListener("click", async ()=>{
+    const m=back.querySelector("#evMsg"); m.className="msg";
+    const name=back.querySelector("#evName").value.trim();
+    const date=back.querySelector("#evDate").value;
+    if(!name){ m.className="msg err"; m.textContent="Inserisci un nome/riferimento."; return; }
+    if(!date){ m.className="msg err"; m.textContent="Inserisci la data."; return; }
+    const btn=back.querySelector("#evSave"); btn.disabled=true; btn.textContent="Salvo…";
+    const { data, error } = await sb.rpc("create_manual_booking",{
+      p_type_key:"evento-privato", p_name:name,
+      p_phone: back.querySelector("#evPhone").value.trim()||null,
+      p_date:date, p_time: back.querySelector("#evTime").value||null,
+      p_party: parseInt(back.querySelector("#evParty").value,10)||1, p_status:"confermata",
+      p_notes: back.querySelector("#evNotes").value.trim()||null, p_service_key:null, p_staff_id:null
+    });
+    btn.disabled=false; btn.textContent="Salva evento";
+    if(error || !data || !data.ok){ m.className="msg err"; m.textContent=(data&&data.error)?data.error:"Errore nel salvataggio."; return; }
+    close(); toast("Evento salvato"); loadEvents();
+  });
 }
 
 /* =====================================================================

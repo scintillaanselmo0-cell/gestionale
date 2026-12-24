@@ -17,7 +17,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="style.css?v=8" />
+<link rel="stylesheet" href="style.css?v=9" />
 <script>document.documentElement.setAttribute('data-theme','dark');</script>
 </head>
 <body>
@@ -54,6 +54,7 @@
 
   <nav class="tabs">
     <button class="tab on" data-tab="bookings" data-mod="prenotazioni">Prenotazioni<span id="bkBadge" class="tab-badge hide"></span></button>
+    <button class="tab hide" id="eventiTabBtn" data-tab="eventi">Eventi</button>
     <button class="tab" data-tab="history" data-mod="storico">Storico</button>
     <button class="tab" data-tab="customers" data-mod="clienti">Clienti</button>
     <button class="tab" data-tab="services" data-mod="servizi">Servizi</button>
@@ -110,6 +111,15 @@
       <div id="agendaGrid" class="ag-grid"><div class="loading">Carico…</div></div>
       <p class="ag-hint">Trascina un appuntamento per spostarlo o cambiarlo di operatore · trascina il bordo inferiore per allungare la durata · tocca uno spazio vuoto per aggiungere.</p>
     </div>
+  </main>
+
+  <!-- EVENTI PRIVATI -->
+  <main id="tab-eventi" class="wrap hide">
+    <div class="filters">
+      <div style="min-width:0"><h3 style="margin:0 0 2px">Eventi privati</h3><p style="margin:0; color:var(--muted); font-size:13px">Inserimento manuale. Non occupano i posti delle prenotazioni online.</p></div>
+      <button class="chip" id="eventiAddBtn" style="background:var(--spark);color:#141210;border-color:var(--spark); margin-left:auto">+ Aggiungi evento</button>
+    </div>
+    <div id="eventiList"><div class="loading">Carico…</div></div>
   </main>
 
   <!-- STORICO -->
@@ -495,6 +505,6 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<script src="app.js?v=10"></script>
+<script src="app.js?v=11"></script>
 </body>
 </html>

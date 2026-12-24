@@ -419,3 +419,21 @@ body::after{ /* griglia tecnica tenue, sfumata verso il basso */
     linear-gradient(to bottom, rgba(255,255,255,.028) 1px, transparent 1px) 0 0/58px 58px;
 }
 [data-theme="dark"] .scintilla-wmark text{ fill:rgba(233,181,60,.13) }
+
+/* ===================== RISTORANTE/PIZZERIA ===================== */
+/* stati "in ritardo" sulle schede prenotazione */
+.bk.bk-late{ border-color:#E39A2B; box-shadow:0 0 0 2px rgba(227,154,43,.28) inset; }
+.bk.bk-late-red{ border-color:var(--stop); box-shadow:0 0 0 2px rgba(224,112,94,.32) inset; }
+/* badge (pagato / arrivato / tavolo) */
+.rb{ font-size:12px; font-weight:700; padding:3px 9px; border-radius:999px; border:1px solid var(--line); white-space:nowrap; }
+.rb-paid{ background:var(--ok-bg); color:var(--ok); border-color:var(--ok-line); }
+.rb-arr{ background:var(--warn-bg); color:var(--warn); border-color:var(--warn-line); }
+.rb-table{ background:var(--paper); color:var(--ink); }
+/* azioni dedicate */
+.act.arrived{ flex:0 0 auto; padding:11px 14px; border-color:var(--warn-line); color:var(--warn); }
+.act.paid{ flex:0 0 auto; padding:11px 14px; border-color:var(--ok-line); color:var(--ok); }
+.act.table{ flex:0 0 auto; padding:11px 14px; border-color:var(--line); color:var(--muted); }
+.act.wa-late{ flex:0 0 auto; padding:11px 14px; border-color:#E39A2B; color:#B5790F; font-weight:700; text-decoration:none; }
+/* riepilogo coperti sotto l'intestazione del giorno */
+.day-occ{ display:block; margin-top:4px; font-size:12px; font-weight:600; color:var(--muted); text-transform:none; letter-spacing:0; }
+.day-occ b{ color:var(--ink); }
