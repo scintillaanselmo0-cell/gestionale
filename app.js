@@ -65,7 +65,7 @@ function refreshLateStates(){
   const now=Date.now();
   document.querySelectorAll('#bookingsList .bk[data-rest="1"]').forEach(card=>{
     const dt=card.dataset.dt, status=card.dataset.status;
-    const arrived=card.dataset.arr==="1", paid=card.dataset.paid==="1", notified=card.dataset.notified==="1";
+    const arrived=card.dataset.arr==="1", paid=card.dataset.fpaid==="1", notified=card.dataset.notified==="1";
     const late=parseInt(card.dataset.late,10)||20;
     card.classList.remove("bk-late","bk-late-red");
     const waBtn=card.querySelector(".wa-late"); if(waBtn) waBtn.classList.add("hide");
@@ -484,7 +484,7 @@ function bookingCard(b, showDate){
 
   const dt = (b.booking_date && b.booking_time) ? `${b.booking_date}T${b.booking_time.slice(0,5)}` : "";
   const restData = rest
-    ? ` data-rest="1" data-dt="${dt}" data-status="${b.status}" data-arr="${b.arrived_at?1:''}" data-paid="${b.paid?1:''}" data-notified="${b.late_notified_at?1:''}" data-late="${REST_LATE}" data-name="${esc(b.customer_name||'')}" data-phone="${esc(b.customer_phone||'')}" data-time="${b.booking_time?b.booking_time.slice(0,5):''}"`
+    ? ` data-rest="1" data-dt="${dt}" data-status="${b.status}" data-arr="${b.arrived_at?1:''}" data-fpaid="${b.paid?1:''}" data-notified="${b.late_notified_at?1:''}" data-late="${REST_LATE}" data-name="${esc(b.customer_name||'')}" data-phone="${esc(b.customer_phone||'')}" data-time="${b.booking_time?b.booking_time.slice(0,5):''}"`
     : "";
   const restBadges = rest ? (
     (b.paid?`<span class="rb rb-paid">Pagato</span>`:"") +
