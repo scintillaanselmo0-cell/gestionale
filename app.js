@@ -33,8 +33,6 @@ try{ PENDING_BOOKING = new URLSearchParams(location.search).get("b") || null; if
 
 /* ---- Ristorante/Pizzeria (categoria) ---- */
 const RESTAURANT_CAT_ID = "88b949e0-c5c2-4b0a-9754-bbc0b0dedab8";
-const BARACCHINO_ID = "17b38d6f-8384-4ca8-8b30-b2de6513e7db";
-let IS_BARACCHINO = false;   // specifico per Lido Baracchino Rosso
 let IS_RESTAURANT = false;   // il cliente in vista è ristorante/pizzeria
 let REST_LATE = 20;          // minuti di tolleranza ritardo
 let REST_CAP = null;         // capienza per slot (per il riepilogo coperti)
@@ -42,9 +40,8 @@ let LATE_TIMER = null;       // intervallo aggiornamento stati "in ritardo"
 
 // rileva se il cliente è ristorante e carica i suoi parametri (ritardo, capienza)
 async function detectRestaurant(clientId){
-  IS_RESTAURANT=false; IS_BARACCHINO=false; REST_LATE=20; REST_CAP=null;
+  IS_RESTAURANT=false; REST_LATE=20; REST_CAP=null;
   if(!clientId) return;
-  IS_BARACCHINO = (clientId===BARACCHINO_ID);
   try{
     const { data:cats } = await sb.from("client_categories").select("category_id").eq("client_id", clientId);
     IS_RESTAURANT = (cats||[]).some(c=>c.category_id===RESTAURANT_CAT_ID);
@@ -84,9 +81,9 @@ function refreshLateStates(){
 }
 function startLateTimer(){ if(LATE_TIMER) clearInterval(LATE_TIMER); LATE_TIMER=setInterval(refreshLateStates, 60000); }
 
-// Baracchino non ha il tasto "OK ✓": le prenotazioni viste si segnano in automatico all'apertura
-async function autoSeenBaracchino(rows){
-  if(!IS_BARACCHINO) return;
+// I ristoranti non hanno il tasto "OK ✓": le prenotazioni viste si segnano in automatico all'apertura
+async function autoSeenRestaurant(rows){
+  if(!IS_RESTAURANT) return;
   const ids=(rows||[]).filter(b=>!b.seen_at).map(b=>b.id);
   if(!ids.length) return;
   try{ await sb.from("bookings").update({ seen_at:new Date().toISOString() }).in("id", ids); }catch(_){ }
@@ -455,7 +452,7 @@ async function loadBookings(){
   if(recent){
     list.innerHTML = `<div class="daygroup">${rows.map(b=>bookingCard(b, true)).join("")}</div>`;
     refreshLateStates();
-    autoSeenBaracchino(rows);
+    autoSeenRestaurant(rows);
     return;
   }
 
@@ -473,7 +470,7 @@ async function loadBookings(){
     return `<div class="daygroup"><div class="dayhead">${esc(fmtDay(day))}${occ}</div>${g.map(b=>bookingCard(b)).join("")}</div>`;
   }).join("");
   refreshLateStates();
-  autoSeenBaracchino(rows);
+  autoSeenRestaurant(rows);
 }
 
 function bookingCard(b, showDate){
@@ -484,7 +481,7 @@ function bookingCard(b, showDate){
   const svc = b.services || null;   // presente per gli appuntamenti (saloni)
   const rest = IS_RESTAURANT && !svc;   // scheda in modalità ristorante (coperti, non appuntamento)
   const acts = [];
-  if(isNew && !IS_BARACCHINO) acts.push(`<button class="act seen" data-seen="${b.id}" title="Segna come vista">OK ✓</button>`);
+  if(isNew && !IS_RESTAURANT) acts.push(`<button class="act seen" data-seen="${b.id}" title="Segna come vista">OK ✓</button>`);
   if(b.status!=="confermata") acts.push(`<button class="act confirm" data-act="confermata" data-id="${b.id}">Conferma</button>`);
   if(rest && b.status==="confermata" && !b.arrived_at && !b.paid) acts.push(`<button class="act arrived" data-arrived="${b.id}">Arrivato ✓</button>`);
   if(rest) acts.push(`<button class="act table" data-table="${b.id}" data-cur="${esc(b.table_number||'')}">${b.table_number?('Tavolo '+esc(b.table_number)):'N° tavolo'}</button>`);
@@ -1275,7 +1272,6 @@ function closeClientBookings(){
   if(SELECT_MODE) exitSelect();
   ADMIN_CLIENT = null;
   IS_RESTAURANT = false;
-  IS_BARACCHINO = false;
   const hdr=$("#adminBkHeader"); if(hdr) hdr.remove();
   $("#tab-bookings").classList.add("hide");
   $("#tab-admin").classList.remove("hide");
