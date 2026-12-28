@@ -79,7 +79,10 @@ function refreshLateStates(){
     }
   });
 }
-function startLateTimer(){ if(LATE_TIMER) clearInterval(LATE_TIMER); LATE_TIMER=setInterval(refreshLateStates, 60000); }
+function startLateTimer(){ if(LATE_TIMER) clearInterval(LATE_TIMER); LATE_TIMER=setInterval(refreshLateStates, 10000); }
+// aggiorna subito i ritardi quando si torna sulla scheda/finestra
+document.addEventListener("visibilitychange", ()=>{ if(!document.hidden) refreshLateStates(); });
+window.addEventListener("focus", refreshLateStates);
 
 // I ristoranti non hanno il tasto "OK ✓": le prenotazioni viste si segnano in automatico all'apertura
 async function autoSeenRestaurant(rows){
@@ -452,6 +455,7 @@ async function loadBookings(){
   if(recent){
     list.innerHTML = `<div class="daygroup">${rows.map(b=>bookingCard(b, true)).join("")}</div>`;
     refreshLateStates();
+    if(IS_RESTAURANT) startLateTimer();
     autoSeenRestaurant(rows);
     return;
   }
@@ -470,6 +474,7 @@ async function loadBookings(){
     return `<div class="daygroup"><div class="dayhead">${esc(fmtDay(day))}${occ}</div>${g.map(b=>bookingCard(b)).join("")}</div>`;
   }).join("");
   refreshLateStates();
+  if(IS_RESTAURANT) startLateTimer();
   autoSeenRestaurant(rows);
 }
 
