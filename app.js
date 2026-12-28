@@ -738,6 +738,18 @@ $("#historyList").addEventListener("click", e=>{
   if(row) loadCustomerDetail(row.dataset.phone, row.dataset.name);
 });
 
+// una prenotazione passata "ha fatto ritardo" se è stato inviato il sollecito,
+// oppure se l'arrivo è stato segnato oltre i minuti di tolleranza
+function wasLate(b){
+  if(b.late_notified_at) return true;
+  if(b.arrived_at && b.booking_date && b.booking_time){
+    const sched=new Date(`${b.booking_date}T${b.booking_time.slice(0,5)}`).getTime();
+    const arr=new Date(b.arrived_at).getTime();
+    if(!isNaN(sched) && !isNaN(arr) && (arr-sched)/60000 > (REST_LATE||20)) return true;
+  }
+  return false;
+}
+
 async function loadCustomerDetail(phone, name){
   if(!phone || !waDigits(phone)){ toast("Nessuno storico disponibile"); return; }
   const back=document.createElement("div");
@@ -759,35 +771,55 @@ async function loadCustomerDetail(phone, name){
   // ma filtriamo comunque per client_id per sicurezza. Mai clienti finali di altre attività.
   const scopeId = ADMIN_CLIENT ? ADMIN_CLIENT.id : (CLIENT ? CLIENT.id : null);
   let q = sb.from("bookings")
-    .select("booking_date,booking_time,party_size,notes,booking_types(label)")
-    .eq("customer_phone", phone).eq("status","confermata")
+    .select("booking_date,booking_time,party_size,notes,status,table_number,paid,arrived_at,late_notified_at,booking_types(label)")
+    .eq("customer_phone", phone).in("status",["confermata","annullata"])
     .order("booking_date",{ascending:false}).order("booking_time",{ascending:false,nullsFirst:false});
   if(scopeId) q=q.eq("client_id", scopeId);
-  const { data, error } = await q;
+  let { data, error } = await q;
+  // fallback se le colonne nuove non esistessero ancora
+  if(error){
+    let q2 = sb.from("bookings")
+      .select("booking_date,booking_time,party_size,notes,status,booking_types(label)")
+      .eq("customer_phone", phone).in("status",["confermata","annullata"])
+      .order("booking_date",{ascending:false}).order("booking_time",{ascending:false,nullsFirst:false});
+    if(scopeId) q2=q2.eq("client_id", scopeId);
+    ({ data, error } = await q2);
+  }
 
   const body=back.querySelector("#cdBody");
   if(error){ body.innerHTML=`<div class="empty">Errore nel caricamento.</div>`; return; }
-  const items=(data||[]).map(b=>`
-    <div class="bk">
+  const rows=data||[];
+  const items=rows.map(b=>{
+    const annull = b.status==="annullata";
+    const late = !annull && wasLate(b);
+    return `
+    <div class="bk"${annull?' style="opacity:.75"':''}>
       <div class="bk-top">
         <div>
           <div class="bk-time">${b.booking_time?b.booking_time.slice(0,5):'<span class="notime">Orario libero</span>'}</div>
           <div class="bk-name">${esc(fmtDay(b.booking_date))}</div>
         </div>
-        <span class="status confermata">Confermata</span>
+        <span class="status ${b.status}">${STATUS_LABEL[b.status]||esc(b.status)}</span>
       </div>
       <div class="bk-meta">
         <span><b>${b.party_size}</b> ${b.party_size==1?"persona":"persone"}</span>
         ${b.booking_types?`<span>${esc(b.booking_types.label)}</span>`:""}
+        ${b.table_number?`<span class="rb rb-table">Tavolo ${esc(b.table_number)}</span>`:""}
+        <span class="rb ${b.paid?'rb-paid':''}">${b.paid?'Pagato':'Non pagato'}</span>
+        ${late?`<span class="rb" style="background:var(--warn-bg);color:var(--warn);border-color:var(--warn-line)">In ritardo</span>`:""}
+        ${annull?`<span class="rb" style="background:var(--stop-bg,#fbeae7);color:var(--stop);border-color:var(--stop-line,#f0c6bd)">Annullata</span>`:""}
         ${b.notes?`<span style="flex-basis:100%">✎ ${esc(b.notes)}</span>`:""}
       </div>
-    </div>`).join("");
+    </div>`;
+  }).join("");
+  const nConf=rows.filter(b=>b.status==="confermata").length;
+  const nAnn=rows.filter(b=>b.status==="annullata").length;
   body.innerHTML = `
     <p style="margin:0 0 14px; color:var(--muted); font-size:14px">
       <a href="${waLink(phone)}" target="_blank" rel="noopener" style="color:var(--muted)">${esc(phone)}</a>
-      · ${data.length} ${data.length==1?"visita confermata":"visite confermate"}
+      · ${nConf} ${nConf==1?"confermata":"confermate"}${nAnn?` · ${nAnn} annullate`:""}
     </p>
-    ${items || '<div class="empty">Nessuna visita confermata.</div>'}`;
+    ${items || '<div class="empty">Nessuna prenotazione.</div>'}`;
 }
 
 /* =====================================================================
