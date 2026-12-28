@@ -422,8 +422,20 @@ body::after{ /* griglia tecnica tenue, sfumata verso il basso */
 
 /* ===================== RISTORANTE/PIZZERIA ===================== */
 /* stati "in ritardo" sulle schede prenotazione */
-.bk.bk-late{ border-color:#E39A2B; box-shadow:0 0 0 2px rgba(227,154,43,.28) inset; }
-.bk.bk-late-red{ border-color:var(--stop); box-shadow:0 0 0 2px rgba(224,112,94,.32) inset; }
+@keyframes bkLatePulse{
+  0%,100%{ box-shadow:0 0 0 2px rgba(227,154,43,.30) inset, 0 0 0 0 rgba(227,154,43,.50); }
+  50%{     box-shadow:0 0 0 2px rgba(227,154,43,.30) inset, 0 0 0 7px rgba(227,154,43,0); }
+}
+@keyframes bkLateRedPulse{
+  0%,100%{ box-shadow:0 0 0 2px rgba(224,112,94,.36) inset, 0 0 0 0 rgba(224,112,94,.55); }
+  50%{     box-shadow:0 0 0 2px rgba(224,112,94,.36) inset, 0 0 0 8px rgba(224,112,94,0); }
+}
+.bk.bk-late{ border-color:#E39A2B; animation:bkLatePulse 1.4s ease-in-out infinite; }
+.bk.bk-late-red{ border-color:var(--stop); animation:bkLateRedPulse 1s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce){
+  .bk.bk-late{ animation:none; box-shadow:0 0 0 2px rgba(227,154,43,.30) inset; }
+  .bk.bk-late-red{ animation:none; box-shadow:0 0 0 2px rgba(224,112,94,.36) inset; }
+}
 /* badge (pagato / arrivato / tavolo) */
 .rb{ font-size:12px; font-weight:700; padding:3px 9px; border-radius:999px; border:1px solid var(--line); white-space:nowrap; }
 .rb-paid{ background:var(--ok-bg); color:var(--ok); border-color:var(--ok-line); }
