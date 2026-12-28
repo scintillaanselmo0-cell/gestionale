@@ -557,7 +557,7 @@ $("#bookingsList").addEventListener("click", async e=>{
   if(arr){
     arr.disabled=true;
     const { error } = await sb.from("bookings").update({ arrived_at:new Date().toISOString() }).eq("id", arr.dataset.arrived);
-    if(error){ toast("Errore, riprova"); arr.disabled=false; return; }
+    if(error){ console.error("arrived", error); toast("Errore: "+((error.message||error.code)||"riprova")); arr.disabled=false; return; }
     toast("Segnato arrivato"); loadBookings(); return;
   }
   // RISTORANTE: Pagato -> libera i posti dello slot
@@ -565,7 +565,7 @@ $("#bookingsList").addEventListener("click", async e=>{
   if(pd){
     pd.disabled=true;
     const { error } = await sb.from("bookings").update({ paid:true, paid_at:new Date().toISOString() }).eq("id", pd.dataset.paid);
-    if(error){ toast("Errore, riprova"); pd.disabled=false; return; }
+    if(error){ console.error("paid", error); toast("Errore: "+((error.message||error.code)||"riprova")); pd.disabled=false; return; }
     toast("Pagato — posti liberati"); loadBookings(); return;
   }
   // RISTORANTE: numero tavolo
@@ -575,7 +575,7 @@ $("#bookingsList").addEventListener("click", async e=>{
     if(v===null) return;
     const val=(v||"").trim()||null;
     const { error } = await sb.from("bookings").update({ table_number:val }).eq("id", tb.dataset.table);
-    if(error){ toast("Errore, riprova"); return; }
+    if(error){ console.error("table_number", error); toast("Errore: "+((error.message||error.code)||"riprova")); return; }
     toast(val?("Tavolo "+val):"Tavolo rimosso"); loadBookings(); return;
   }
   // RISTORANTE: WhatsApp sollecito ritardo
@@ -600,7 +600,7 @@ $("#bookingsList").addEventListener("click", async e=>{
   const btn=e.target.closest("[data-act]"); if(!btn) return;
   btn.disabled=true;
   const { error } = await sb.from("bookings").update({status:btn.dataset.act}).eq("id",btn.dataset.id);
-  if(error){ toast("Errore, riprova"); btn.disabled=false; return; }
+  if(error){ console.error("update status", error); toast("Errore: "+((error.message||error.code)||"riprova")); btn.disabled=false; return; }
 
   // CONFERMA singola: proponi l'invio WhatsApp precompilato (si apre sul tap dell'utente)
   if(btn.dataset.act==="confermata"){
